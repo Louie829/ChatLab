@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>ChatLab｜即時通訊實驗室</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <h1><span class="mark" aria-hidden="true"></span>ChatLab</h1>
+      <nav aria-label="實驗分頁">
+        <button class="page active" id="chatTab" aria-pressed="true">雙人聊天室</button>
+        <button class="page" id="benchTab" aria-pressed="false">效能測試</button>
+      </nav>
+      <button class="textButton" id="help">操作說明</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="chat">
+      <div class="title">
+        <div><h2 id="chatHeading">兩個人，兩種收訊方式</h2>
+        <p id="hint">左右兩端各自連到同一台伺服器。試著從其中一邊送出訊息。</p></div>
+        <button id="split" class="secondary">分開視窗</button>
+      </div>
+      <div class="settings">
+        <div class="switch" aria-label="收訊方式">
+          <button class="mode active" id="ws" aria-pressed="true">WebSocket</button>
+          <button class="mode" id="poll" aria-pressed="false">HTTP 輪詢</button>
+        </div>
+        <label id="pollField" hidden>每 <select id="interval" aria-label="聊天室輪詢週期"><option value="500">0.5 秒</option><option value="1000" selected>1 秒</option><option value="2000">2 秒</option></select> 查詢一次</label>
+        <span id="explain">連線建立後，伺服器一收到訊息就主動推送。</span>
+        <button class="textButton" id="reset">重新開始</button>
+      </div>
+      <div id="panels"></div>
+      <p class="warning" id="chatAlert" role="status"></p>
+      <div class="stats" aria-label="本輪累計">
+        <div><span>最近收訊延遲</span><strong id="latest">—</strong></div>
+        <div><span>HTTP 查詢與送出</span><strong id="httpCount">0</strong></div>
+        <div><span>WS 收發訊息數</span><strong id="frameCount">0</strong></div>
+        <div><span>JSON 傳輸量</span><strong id="traffic">0 B</strong></div>
+      </div>
+      <p id="scope" class="muted">計入本視窗的 GET、POST 和 WebSocket 資料訊息。傳輸量只計 JSON 內容。</p>
+    </section>
+    <section id="bench" hidden>
+      <div class="title">
+        <div><h2>同時測試兩種通訊方式</h2><p>兩組都由甲端發送 20 則相同訊息，乙端負責接收。測試期間請保持分頁在前景。</p></div>
+        <button id="download" class="secondary" disabled>匯出 CSV</button>
+      </div>
+      <div class="runline">
+        <label>輪詢週期 <select id="rate"><option value="500">0.5 秒</option><option value="1000" selected>1 秒</option><option value="2000">2 秒</option></select></label>
+        <button id="run" class="primary">開始測試</button>
+        <span id="progressLabel" role="status">約 20 秒，包含閒置、傳訊與補收測試。</span>
+      </div>
+      <progress id="progress" max="100" value="0" hidden></progress>
+      <div class="results">
+        <div class="resultHead"><h3>收訊延遲</h3><span id="legend"><b>● WebSocket</b>　<em>◆ HTTP 輪詢</em></span></div>
+        <div id="empty"><strong>準備好兩組獨立的聊天室</strong><p>測試完成後，這裡會畫出每一則訊息從送出到乙端收到的時間。</p></div>
+        <canvas id="plot" hidden role="img" aria-label="兩種通訊方式逐則收訊時間折線圖"></canvas>
+        <p id="verdict" role="status"></p>
+        <div class="scroll"><table>
+          <thead><tr><th>指標</th><th>WebSocket</th><th id="pollName">HTTP 輪詢</th></tr></thead>
+          <tbody id="resultsTable"></tbody>
+        </table></div>
+        <p class="muted">延遲只統計 12 秒內收到的訊息。JSON 位元組數排除通訊協定標頭與握手。補收測試只暫停乙端。</p>
+      </div>
+    </section>
+  </main>
+  <template id="chatPanel">
+    <section class="peer">
+      <div class="person"><span class="avatar"></span><h3></h3><span class="state">連線中</span></div>
+      <div class="messages" role="log" aria-live="polite"></div>
+      <form><input maxlength="400" autocomplete="off" required><button class="primary" disabled>傳送</button></form>
+    </section>
+  </template>
+  <dialog id="guide">
+    <button class="close" id="closeHelp" aria-label="關閉">×</button>
+    <h2>課堂示範</h2>
+    <ol>
+      <li>先用 WebSocket 傳一句話，觀察另一端的收訊時間。選「分開視窗」可讓乙端獨立顯示。</li>
+      <li>回到雙欄，改用 HTTP 輪詢，每 2 秒查一次。傳同一句話，停下來觀察查詢次數是否繼續增加。切換模式會開始新一輪。</li>
+      <li>按 F12 打開 Network。用 Fetch/XHR 查看 messages 請求，或選 WS、點 live，再看 Messages。</li>
+      <li>進入「效能測試」，執行約 20 秒的比較。可更換輪詢週期後重測，並匯出逐筆 CSV。</li>
+    </ol>
+    <h3>怎麼量？</h3>
+    <p>以同一台電腦的計時器，從甲端送出量到乙端讀取訊息。P95 是延遲由小到大排序後，第 95 百分位的值。</p>
+    <p>兩端先閒置 5 秒，再進入 12 秒傳訊期。乙端最後暫停 2 秒，甲端在此時留下一則訊息。從乙端恢復連線動作開始，量到收到該則訊息為止。</p>
+  </dialog>
+</body>
+</html>
